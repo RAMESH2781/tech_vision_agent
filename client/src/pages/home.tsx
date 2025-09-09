@@ -14,7 +14,6 @@ export default function Home() {
 
   const { data: analytics } = useQuery({
     queryKey: ['/api/analytics'],
-    select: (data) => data || { reportCount: 0, averageScore: 0.0 }
   });
 
   const generateReportMutation = useMutation({
