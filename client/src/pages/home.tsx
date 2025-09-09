@@ -2,9 +2,42 @@ import { useState } from "react";
 import { Search, Zap, Database, BarChart3, Heart, Rocket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { useLocation } from "wouter";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Home() {
   const [searchQuery, setSearchQuery] = useState("");
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+
+  const { data: analytics } = useQuery({
+    queryKey: ['/api/analytics'],
+    select: (data) => data || { reportCount: 0, averageScore: 0.0 }
+  });
+
+  const generateReportMutation = useMutation({
+    mutationFn: async (query: string) => {
+      const response = await apiRequest('POST', '/api/reports/generate', { query });
+      return await response.json();
+    },
+    onSuccess: (report) => {
+      toast({
+        title: "Report Generated Successfully",
+        description: "Redirecting to your tech vision report...",
+      });
+      setLocation(`/report/${report.id}`);
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: "Failed to generate report. Please try again.",
+        variant: "destructive",
+      });
+      console.error('Error generating report:', error);
+    }
+  });
 
   const quickExamples = [
     {
@@ -53,8 +86,15 @@ export default function Home() {
   };
 
   const handleGenerateReport = () => {
-    console.log("Generating tech vision report for:", searchQuery);
-    // TODO: Implement report generation logic
+    if (!searchQuery.trim()) {
+      toast({
+        title: "Query Required",
+        description: "Please enter a technology query to generate a report.",
+        variant: "destructive",
+      });
+      return;
+    }
+    generateReportMutation.mutate(searchQuery.trim());
   };
 
   return (
@@ -79,35 +119,28 @@ export default function Home() {
             <div className="hidden md:block">
               <div className="ml-10 flex items-baseline space-x-4">
                 <a 
-                  href="#" 
-                  className="text-indigo-100 hover:text-white hover:bg-indigo-500/20 px-3 py-2 rounded-md text-sm font-medium transition-all duration-200"
+                  href="/" 
+                  className="text-white bg-indigo-500/30 px-3 py-2 rounded-md text-sm font-medium transition-all duration-200"
                   data-testid="nav-technology-search"
                 >
                   Technology Search
                 </a>
                 <a 
-                  href="#" 
-                  className="text-indigo-100 hover:text-white hover:bg-indigo-500/20 px-3 py-2 rounded-md text-sm font-medium transition-all duration-200"
-                  data-testid="nav-vision-report"
-                >
-                  Vision Report
-                </a>
-                <a 
-                  href="#" 
+                  href="/knowledge-base" 
                   className="text-indigo-100 hover:text-white hover:bg-indigo-500/20 px-3 py-2 rounded-md text-sm font-medium transition-all duration-200"
                   data-testid="nav-knowledge-base"
                 >
                   Knowledge Base
                 </a>
                 <a 
-                  href="#" 
+                  href="/analytics" 
                   className="text-indigo-100 hover:text-white hover:bg-indigo-500/20 px-3 py-2 rounded-md text-sm font-medium transition-all duration-200"
                   data-testid="nav-analytics"
                 >
                   Analytics
                 </a>
                 <a 
-                  href="#" 
+                  href="/settings" 
                   className="text-indigo-100 hover:text-white hover:bg-indigo-500/20 px-3 py-2 rounded-md text-sm font-medium transition-all duration-200"
                   data-testid="nav-settings"
                 >
@@ -120,11 +153,11 @@ export default function Home() {
             <div className="flex items-center space-x-4">
               <div className="bg-white/10 backdrop-blur-sm rounded-lg px-4 py-2" data-testid="stats-reports">
                 <div className="text-indigo-100 text-xs font-medium">Reports Generated</div>
-                <div className="text-white text-lg font-semibold">247</div>
+                <div className="text-white text-lg font-semibold">{analytics?.reportCount || 0}</div>
               </div>
               <div className="bg-white/10 backdrop-blur-sm rounded-lg px-4 py-2" data-testid="stats-score">
                 <div className="text-indigo-100 text-xs font-medium">Avg Score</div>
-                <div className="text-white text-lg font-semibold">8.4</div>
+                <div className="text-white text-lg font-semibold">{analytics?.averageScore || 0.0}</div>
               </div>
             </div>
           </div>
@@ -198,12 +231,15 @@ export default function Home() {
             <div className="relative inline-block">
               <Button
                 onClick={handleGenerateReport}
-                className="relative radar-pulse bg-gradient-to-r from-primary to-secondary hover:from-primary/90 hover:to-secondary/90 text-primary-foreground font-semibold py-4 px-8 rounded-xl shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300 text-lg min-w-[320px]"
+                disabled={generateReportMutation.isPending}
+                className="relative radar-pulse bg-gradient-to-r from-primary to-secondary hover:from-primary/90 hover:to-secondary/90 text-primary-foreground font-semibold py-4 px-8 rounded-xl shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300 text-lg min-w-[320px] disabled:opacity-70 disabled:cursor-not-allowed"
                 data-testid="button-generate-report"
               >
                 <div className="flex items-center justify-center space-x-3">
                   <Rocket className="w-6 h-6" />
-                  <span>Generate Tech Vision Report</span>
+                  <span>
+                    {generateReportMutation.isPending ? 'Generating Report...' : 'Generate Tech Vision Report'}
+                  </span>
                 </div>
               </Button>
             </div>
