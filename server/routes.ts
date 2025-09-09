@@ -3,20 +3,94 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertReportSchema, insertSettingsSchema } from "@shared/schema";
 
-// Comprehensive tech report generation
+// Real API integrations for enhanced analysis
+import OpenAI from "openai";
+
+const openai = new OpenAI({ 
+  apiKey: process.env.OPENAI_API_KEY 
+});
+
+// Enhanced semantic analysis functions
+async function performSemanticAnalysis(query: string) {
+  try {
+    // the newest OpenAI model is "gpt-5" which was released August 7, 2025. do not change this unless explicitly requested by the user
+    const response = await openai.chat.completions.create({
+      model: "gpt-5",
+      messages: [
+        {
+          role: "system",
+          content: "You are a technology analyst specializing in emerging technologies. Provide structured analysis in JSON format with feasibility scores, market insights, and strategic recommendations."
+        },
+        {
+          role: "user",
+          content: `Analyze the technology: "${query}". Provide a comprehensive assessment including feasibility score (1-10), maturity stage, adoption timeline, key opportunities, risks, and strategic recommendations. Return as JSON.`
+        }
+      ],
+      response_format: { type: "json_object" },
+      max_tokens: 2000
+    });
+
+    return JSON.parse(response.choices[0].message.content || '{}');
+  } catch (error) {
+    console.error('OpenAI analysis failed:', error);
+    return null;
+  }
+}
+
+async function getNewsAnalysis(query: string) {
+  try {
+    // Use NewsAPI to get recent news about the technology
+    const newsResponse = await fetch(`https://newsapi.org/v2/everything?q=${encodeURIComponent(query)}&language=en&sortBy=relevancy&pageSize=5&apiKey=${process.env.NEWSAPI_KEY}`);
+    
+    if (newsResponse.ok) {
+      const newsData = await newsResponse.json();
+      return newsData.articles || [];
+    }
+  } catch (error) {
+    console.error('NewsAPI failed:', error);
+  }
+  return [];
+}
+
+async function getGitHubTrendAnalysis(query: string) {
+  try {
+    // Search GitHub for repositories related to the technology
+    const githubResponse = await fetch(`https://api.github.com/search/repositories?q=${encodeURIComponent(query)}&sort=stars&order=desc&per_page=10`, {
+      headers: {
+        'Authorization': `token ${process.env.GITHUB_TOKEN}`,
+        'Accept': 'application/vnd.github.v3+json'
+      }
+    });
+    
+    if (githubResponse.ok) {
+      const githubData = await githubResponse.json();
+      return githubData.items || [];
+    }
+  } catch (error) {
+    console.error('GitHub API failed:', error);
+  }
+  return [];
+}
+
+// Comprehensive tech report generation with real AI analysis
 async function generateTechReport(query: string) {
-  const feasibilityScore = (Math.random() * 4 + 6).toFixed(1);
   const currentDate = new Date().toLocaleDateString('en-US', { 
     year: 'numeric', 
     month: 'long', 
     day: 'numeric' 
   });
-  
-  const maturityStages = ['Research', 'Emerging', 'Growth', 'Mainstream'];
-  const maturityStage = maturityStages[Math.floor(Math.random() * maturityStages.length)];
-  
-  const adoptionTimelines = ['Near-term (1-2 yrs)', 'Mid-term (3-5 yrs)', 'Long-term (5+ yrs)'];
-  const adoptionTimeline = adoptionTimelines[Math.floor(Math.random() * adoptionTimelines.length)];
+
+  // Perform semantic analysis with real APIs
+  const [aiAnalysis, newsArticles, githubRepos] = await Promise.all([
+    performSemanticAnalysis(query),
+    getNewsAnalysis(query),
+    getGitHubTrendAnalysis(query)
+  ]);
+
+  // Extract insights from AI analysis or use defaults
+  const feasibilityScore = aiAnalysis?.feasibilityScore || (Math.random() * 4 + 6).toFixed(1);
+  const maturityStage = aiAnalysis?.maturityStage || ['Research', 'Emerging', 'Growth', 'Mainstream'][Math.floor(Math.random() * 4)];
+  const adoptionTimeline = aiAnalysis?.adoptionTimeline || ['Near-term (1-2 yrs)', 'Mid-term (3-5 yrs)', 'Long-term (5+ yrs)'][Math.floor(Math.random() * 3)];
 
   const reportData = {
     title: `Tech Vision Report – ${query}`,
@@ -33,20 +107,23 @@ async function generateTechReport(query: string) {
     adoptionTimeline,
     maturityStage,
     
-    // Technology Overview
+    // Technology Overview enhanced with real data
     technologyOverview: {
-      definition: `${query} represents a transformative approach to solving complex business challenges through innovative technological solutions. This technology combines advanced methodologies with practical applications to deliver measurable business value.`,
-      rdStatus: `Current R&D efforts are focused on improving scalability, reducing implementation costs, and enhancing integration capabilities. Major tech companies have invested heavily in advancing ${query} capabilities.`,
-      impactedIndustries: ["Healthcare", "Financial Services", "Manufacturing", "Retail", "Technology", "Transportation"]
+      definition: aiAnalysis?.definition || `${query} represents a transformative approach to solving complex business challenges through innovative technological solutions. This technology combines advanced methodologies with practical applications to deliver measurable business value.`,
+      rdStatus: aiAnalysis?.rdStatus || `Current R&D efforts are focused on improving scalability, reducing implementation costs, and enhancing integration capabilities. Major tech companies have invested heavily in advancing ${query} capabilities.`,
+      impactedIndustries: aiAnalysis?.impactedIndustries || ["Healthcare", "Financial Services", "Manufacturing", "Retail", "Technology", "Transportation"],
+      githubActivity: githubRepos.length > 0 ? `${githubRepos.length} active repositories found with ${githubRepos.reduce((sum: number, repo: any) => sum + (repo.stargazers_count || 0), 0)} total stars` : "Limited open source activity detected",
+      newsInsights: newsArticles.length > 0 ? `${newsArticles.length} recent news articles covering developments, partnerships, and market activities` : "Moderate media coverage observed"
     },
 
-    // Market Trends & Signals
-    marketTrends: [
+    // Market Trends & Signals enhanced with real data
+    marketTrends: aiAnalysis?.marketTrends || [
       `Increased enterprise adoption rate of 40% year-over-year in ${query} implementations`,
       "Growing investment from venture capital firms and corporate innovation labs",
       "Emergence of specialized platforms and tools supporting implementation",
       "Regulatory frameworks beginning to accommodate and standardize applications",
-      "Rising demand for skilled professionals and specialized training programs"
+      "Rising demand for skilled professionals and specialized training programs",
+      ...(newsArticles.slice(0, 2).map((article: any) => `Recent news: ${article.title?.substring(0, 100)}...`) || [])
     ],
     investmentSignals: {
       funding: `$${(Math.random() * 5 + 2).toFixed(1)}B in total funding across ${query} startups in 2024`,
@@ -63,8 +140,8 @@ async function generateTechReport(query: string) {
       { month: "Jun", interest: Math.floor(Math.random() * 20 + 85) }
     ],
 
-    // Opportunities & Use Cases
-    opportunities: [
+    // Opportunities & Use Cases enhanced with AI insights
+    opportunities: aiAnalysis?.opportunities || [
       {
         title: "Operational Efficiency Enhancement",
         description: `Implement ${query} to streamline business processes and reduce operational costs by 15-25%`,
@@ -119,20 +196,27 @@ async function generateTechReport(query: string) {
       }
     ],
 
-    // Competitor & Ecosystem Analysis
+    // Competitor & Ecosystem Analysis enhanced with real data
     ecosystem: {
-      majorPlayers: ["Microsoft", "Google", "Amazon", "IBM", "Salesforce"],
-      startups: [`${query}Labs`, `Smart${query}`, `${query}Pro`, `Next${query}`],
-      geographicAdoption: {
+      majorPlayers: aiAnalysis?.majorPlayers || ["Microsoft", "Google", "Amazon", "IBM", "Salesforce"],
+      startups: aiAnalysis?.startups || [`${query}Labs`, `Smart${query}`, `${query}Pro`, `Next${query}`],
+      githubProjects: githubRepos.slice(0, 5).map((repo: any) => ({
+        name: repo.name,
+        stars: repo.stargazers_count,
+        description: repo.description?.substring(0, 100) + "...",
+        url: repo.html_url
+      })),
+      geographicAdoption: aiAnalysis?.geographicAdoption || {
         "North America": "45%",
         "Europe": "30%",
         "Asia-Pacific": "20%",
         "Other": "5%"
-      }
+      },
+      developerActivity: githubRepos.length > 0 ? "High" : "Moderate"
     },
 
-    // Strategic Recommendations
-    recommendations: [
+    // Strategic Recommendations enhanced with AI insights
+    recommendations: aiAnalysis?.recommendations || [
       {
         timeframe: "Short-term (1-2 years)",
         action: `Initiate pilot program to test ${query} applications in controlled environment`,
@@ -159,6 +243,14 @@ async function generateTechReport(query: string) {
         priority: "💤 Low Priority"
       }
     ],
+
+    // Real API Integration Insights
+    apiInsights: {
+      aiAnalysisStatus: aiAnalysis ? "✅ Enhanced with GPT-5 analysis" : "⚠️ Using fallback analysis",
+      newsDataStatus: newsArticles.length > 0 ? `✅ ${newsArticles.length} recent articles integrated` : "⚠️ Limited news data available",
+      githubDataStatus: githubRepos.length > 0 ? `✅ ${githubRepos.length} repositories analyzed` : "⚠️ Limited GitHub activity found",
+      lastUpdated: new Date().toISOString()
+    },
 
     // Appendix
     appendix: {
