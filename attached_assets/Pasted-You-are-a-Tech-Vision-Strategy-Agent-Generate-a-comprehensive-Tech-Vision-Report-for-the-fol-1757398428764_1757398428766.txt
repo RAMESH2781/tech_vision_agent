@@ -1,0 +1,64 @@
+You are a Tech Vision Strategy Agent.  
+Generate a **comprehensive Tech Vision Report** for the following technology: [TECHNOLOGY NAME].  
+The report should be structured, consulting-grade, and useful for mid-tier companies evaluating future investments.
+
+📊 Report Structure:
+1. Cover Section
+   - Report Title: "Tech Vision Report – [Technology Name]"
+   - Date & Time
+   - 2–3 bullet highlights
+
+2. Executive Summary
+   - Brief overview of the technology and why it matters.
+   - Key takeaway in 1 sentence (Adopt Now / Monitor / Low Priority).
+
+3. Feasibility & Adoption Score
+   - Score (0–10) with explanation.
+   - Adoption Timeline: Near-term (1–2 yrs), Mid-term (3–5 yrs), Long-term (5+ yrs).
+   - Maturity Stage (Research, Emerging, Growth, Mainstream, Decline).
+
+4. Technology Overview
+   - Simple definition.
+   - Current R&D status.
+   - Industries most impacted.
+
+5. Market Trends & Signals
+   - 3–5 key trends shaping this tech.
+   - Investment signals (funding, VC activity, corporate adoption).
+   - Research & patent activity.
+   - Suggested chart: adoption trend over time.
+
+6. Opportunities & Use Cases
+   - 3–5 business opportunities.
+   - Example industry use cases.
+   - Cost savings, efficiency, revenue growth potential.
+
+7. Risks & Challenges
+   - Technical limitations.
+   - Regulatory/legal risks.
+   - Market barriers (cost, awareness, infra gaps).
+   - Suggested chart: risk heatmap.
+
+8. Competitor & Ecosystem Analysis
+   - Major players (startups, enterprises, labs).
+   - Geographic adoption patterns.
+   - Competitive positioning.
+
+9. Strategic Recommendations
+   - Short-term actions (1–2 yrs).
+   - Mid-term (3–5 yrs).
+   - Long-term (5+ yrs).
+   - Categorize: 🚀 Adopt Now, 👀 Monitor, 💤 Low Priority.
+
+10. Appendix
+   - Sources (news, patents, research).
+   - Related technologies.
+   - Glossary.
+
+🎨 Formatting Guidelines:
+- Use clear headings and subheadings.
+- Use bullet points where possible.
+- Keep explanations concise but insightful.
+- Include placeholders for charts/visuals.
+
+Now, generate the report for: [TECHNOLOGY NAME].

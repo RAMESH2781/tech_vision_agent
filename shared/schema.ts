@@ -17,6 +17,7 @@ export const reports = pgTable("reports", {
   feasibilityScore: decimal("feasibility_score", { precision: 3, scale: 1 }).notNull(),
   trendData: json("trend_data").notNull(),
   recommendations: json("recommendations").notNull(),
+  reportData: json("report_data"), // Store comprehensive report data
   createdAt: timestamp("created_at").defaultNow().notNull(),
   userId: varchar("user_id").references(() => users.id),
 });

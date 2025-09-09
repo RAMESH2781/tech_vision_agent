@@ -1,11 +1,13 @@
 import { useParams } from "wouter";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Download, BarChart3, TrendingUp, CheckCircle, User, Calendar, Star } from "lucide-react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { ArrowLeft, Download, BarChart3, TrendingUp, CheckCircle, User, Calendar, Star, Target, AlertTriangle, Users, Lightbulb, Globe, BookOpen, Building, Zap, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
+import jsPDF from "jspdf";
 
 interface Report {
   id: string;
@@ -15,13 +17,13 @@ interface Report {
   feasibilityScore: string;
   trendData: Array<{ month: string; interest: number }>;
   recommendations: string[];
+  reportData?: any;
   createdAt: string;
 }
 
 export default function ReportPage() {
   const { id } = useParams();
   const { toast } = useToast();
-  const queryClient = useQueryClient();
 
   const { data: report, isLoading, error } = useQuery<Report>({
     queryKey: ['/api/reports', id],
@@ -30,14 +32,142 @@ export default function ReportPage() {
 
   const exportMutation = useMutation({
     mutationFn: async () => {
-      // Mock PDF export functionality
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      if (!report) throw new Error("No report data");
+      
+      const pdf = new jsPDF();
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 20;
+      let yPosition = margin;
+
+      const addWrappedText = (text: string, x: number, y: number, maxWidth: number, fontSize = 10) => {
+        pdf.setFontSize(fontSize);
+        const lines = pdf.splitTextToSize(text, maxWidth);
+        pdf.text(lines, x, y);
+        return y + (lines.length * fontSize * 0.5);
+      };
+
+      const checkNewPage = (neededSpace: number) => {
+        if (yPosition + neededSpace > pageHeight - margin) {
+          pdf.addPage();
+          yPosition = margin;
+        }
+      };
+
+      // Cover Section
+      pdf.setFontSize(24);
+      pdf.setFont(undefined, 'bold');
+      yPosition = addWrappedText(report.reportData?.title || report.title, margin, yPosition, pageWidth - 2 * margin, 24);
+      
+      yPosition += 10;
+      pdf.setFontSize(12);
+      pdf.setFont(undefined, 'normal');
+      yPosition = addWrappedText(`Generated on: ${report.reportData?.date || new Date(report.createdAt).toLocaleDateString()}`, margin, yPosition, pageWidth - 2 * margin);
+      
+      yPosition += 15;
+      pdf.setFontSize(14);
+      pdf.setFont(undefined, 'bold');
+      yPosition = addWrappedText("Key Highlights:", margin, yPosition, pageWidth - 2 * margin, 14);
+      
+      pdf.setFont(undefined, 'normal');
+      pdf.setFontSize(11);
+      if (report.reportData?.highlights) {
+        report.reportData.highlights.forEach((highlight: string) => {
+          yPosition += 5;
+          yPosition = addWrappedText(`• ${highlight}`, margin + 10, yPosition, pageWidth - 2 * margin - 10);
+        });
+      }
+
+      // Executive Summary
+      checkNewPage(50);
+      yPosition += 20;
+      pdf.setFontSize(16);
+      pdf.setFont(undefined, 'bold');
+      yPosition = addWrappedText("Executive Summary", margin, yPosition, pageWidth - 2 * margin, 16);
+      
+      yPosition += 10;
+      pdf.setFontSize(11);
+      pdf.setFont(undefined, 'normal');
+      yPosition = addWrappedText(report.executiveSummary, margin, yPosition, pageWidth - 2 * margin);
+      
+      if (report.reportData?.keyTakeaway) {
+        yPosition += 10;
+        pdf.setFont(undefined, 'bold');
+        yPosition = addWrappedText(`Key Takeaway: ${report.reportData.keyTakeaway}`, margin, yPosition, pageWidth - 2 * margin);
+      }
+
+      // Feasibility Score
+      checkNewPage(40);
+      yPosition += 20;
+      pdf.setFontSize(16);
+      pdf.setFont(undefined, 'bold');
+      yPosition = addWrappedText("Feasibility & Adoption Score", margin, yPosition, pageWidth - 2 * margin, 16);
+      
+      yPosition += 10;
+      pdf.setFontSize(12);
+      pdf.setFont(undefined, 'normal');
+      yPosition = addWrappedText(`Feasibility Score: ${report.feasibilityScore}/10`, margin, yPosition, pageWidth - 2 * margin);
+      
+      if (report.reportData?.adoptionTimeline) {
+        yPosition += 7;
+        yPosition = addWrappedText(`Adoption Timeline: ${report.reportData.adoptionTimeline}`, margin, yPosition, pageWidth - 2 * margin);
+      }
+      
+      if (report.reportData?.maturityStage) {
+        yPosition += 7;
+        yPosition = addWrappedText(`Maturity Stage: ${report.reportData.maturityStage}`, margin, yPosition, pageWidth - 2 * margin);
+      }
+
+      // Technology Overview
+      if (report.reportData?.technologyOverview) {
+        checkNewPage(60);
+        yPosition += 20;
+        pdf.setFontSize(16);
+        pdf.setFont(undefined, 'bold');
+        yPosition = addWrappedText("Technology Overview", margin, yPosition, pageWidth - 2 * margin, 16);
+        
+        yPosition += 10;
+        pdf.setFontSize(11);
+        pdf.setFont(undefined, 'normal');
+        yPosition = addWrappedText(report.reportData.technologyOverview.definition, margin, yPosition, pageWidth - 2 * margin);
+        
+        yPosition += 10;
+        yPosition = addWrappedText(`R&D Status: ${report.reportData.technologyOverview.rdStatus}`, margin, yPosition, pageWidth - 2 * margin);
+        
+        yPosition += 10;
+        yPosition = addWrappedText(`Impacted Industries: ${report.reportData.technologyOverview.impactedIndustries.join(', ')}`, margin, yPosition, pageWidth - 2 * margin);
+      }
+
+      // Strategic Recommendations
+      if (report.reportData?.recommendations) {
+        checkNewPage(60);
+        yPosition += 20;
+        pdf.setFontSize(16);
+        pdf.setFont(undefined, 'bold');
+        yPosition = addWrappedText("Strategic Recommendations", margin, yPosition, pageWidth - 2 * margin, 16);
+        
+        yPosition += 10;
+        pdf.setFontSize(11);
+        pdf.setFont(undefined, 'normal');
+        report.reportData.recommendations.forEach((rec: any) => {
+          yPosition += 8;
+          pdf.setFont(undefined, 'bold');
+          yPosition = addWrappedText(`${rec.timeframe} - ${rec.priority}:`, margin, yPosition, pageWidth - 2 * margin);
+          pdf.setFont(undefined, 'normal');
+          yPosition += 3;
+          yPosition = addWrappedText(rec.action, margin + 10, yPosition, pageWidth - 2 * margin - 10);
+        });
+      }
+
+      const fileName = `${(report.reportData?.title || report.title).replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+      pdf.save(fileName);
+      
       return { success: true };
     },
     onSuccess: () => {
       toast({
         title: "Report Exported",
-        description: "Your PDF report has been downloaded successfully.",
+        description: "Your comprehensive PDF report has been downloaded successfully.",
       });
     },
     onError: () => {
@@ -54,7 +184,7 @@ export default function ReportPage() {
       <div className="min-h-screen bg-muted flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full mx-auto mb-4"></div>
-          <p className="text-muted-foreground">Loading report...</p>
+          <p className="text-muted-foreground">Loading comprehensive report...</p>
         </div>
       </div>
     );
@@ -75,6 +205,19 @@ export default function ReportPage() {
   }
 
   const feasibilityScore = parseFloat(report.feasibilityScore);
+  const data = report.reportData || {};
+
+  const riskColors = {
+    Low: '#22c55e',
+    Medium: '#f59e0b', 
+    High: '#ef4444'
+  };
+
+  const geographicData = data.ecosystem?.geographicAdoption ? 
+    Object.entries(data.ecosystem.geographicAdoption).map(([name, value]) => ({
+      name,
+      value: parseInt(value as string)
+    })) : [];
 
   return (
     <div className="min-h-screen bg-muted">
@@ -97,7 +240,7 @@ export default function ReportPage() {
                 <h1 className="text-2xl font-bold text-white" data-testid="report-title">
                   📊 Tech Vision Report
                 </h1>
-                <p className="text-indigo-200 text-sm">{report.title}</p>
+                <p className="text-indigo-200 text-sm">{data.title || report.title}</p>
               </div>
             </div>
             
@@ -116,9 +259,29 @@ export default function ReportPage() {
 
       {/* Content */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Cover Section */}
+        <Card className="mb-8" data-testid="card-cover">
+          <CardHeader className="text-center">
+            <CardTitle className="text-3xl font-bold">{data.title || report.title}</CardTitle>
+            <CardDescription className="text-lg">
+              Generated on: {data.date || new Date(report.createdAt).toLocaleDateString()}
+            </CardDescription>
+            {data.highlights && (
+              <div className="mt-4 space-y-2">
+                {data.highlights.map((highlight: string, index: number) => (
+                  <Badge key={index} variant="secondary" className="mx-1">
+                    {highlight}
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </CardHeader>
+        </Card>
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Left Column - Main Content */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2 space-y-8">
+            
             {/* Executive Summary */}
             <Card data-testid="card-executive-summary">
               <CardHeader>
@@ -128,11 +291,46 @@ export default function ReportPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-muted-foreground leading-relaxed">
+                <p className="text-muted-foreground leading-relaxed mb-4">
                   {report.executiveSummary}
                 </p>
+                {data.keyTakeaway && (
+                  <div className="bg-primary/10 border-l-4 border-primary p-4 rounded">
+                    <p className="font-semibold">Key Takeaway: {data.keyTakeaway}</p>
+                  </div>
+                )}
               </CardContent>
             </Card>
+
+            {/* Technology Overview */}
+            {data.technologyOverview && (
+              <Card data-testid="card-technology-overview">
+                <CardHeader>
+                  <CardTitle className="flex items-center space-x-2">
+                    <Lightbulb className="w-5 h-5 text-primary" />
+                    <span>Technology Overview</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div>
+                    <h4 className="font-semibold mb-2">Definition</h4>
+                    <p className="text-sm text-muted-foreground">{data.technologyOverview.definition}</p>
+                  </div>
+                  <div>
+                    <h4 className="font-semibold mb-2">R&D Status</h4>
+                    <p className="text-sm text-muted-foreground">{data.technologyOverview.rdStatus}</p>
+                  </div>
+                  <div>
+                    <h4 className="font-semibold mb-2">Impacted Industries</h4>
+                    <div className="flex flex-wrap gap-2">
+                      {data.technologyOverview.impactedIndustries.map((industry: string, index: number) => (
+                        <Badge key={index} variant="outline">{industry}</Badge>
+                      ))}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             {/* Trend Chart */}
             <Card data-testid="card-trend-chart">
@@ -166,6 +364,113 @@ export default function ReportPage() {
               </CardContent>
             </Card>
 
+            {/* Market Trends & Signals */}
+            {data.marketTrends && (
+              <Card data-testid="card-market-trends">
+                <CardHeader>
+                  <CardTitle className="flex items-center space-x-2">
+                    <Globe className="w-5 h-5 text-primary" />
+                    <span>Market Trends & Signals</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="space-y-3">
+                    {data.marketTrends.map((trend: string, index: number) => (
+                      <div key={index} className="flex items-start space-x-3">
+                        <div className="w-2 h-2 bg-primary rounded-full mt-2"></div>
+                        <p className="text-sm">{trend}</p>
+                      </div>
+                    ))}
+                  </div>
+                  
+                  {data.investmentSignals && (
+                    <div className="mt-6 bg-muted p-4 rounded-lg">
+                      <h4 className="font-semibold mb-3">Investment Signals</h4>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                        <div>
+                          <span className="font-medium">Funding:</span>
+                          <p className="text-muted-foreground">{data.investmentSignals.funding}</p>
+                        </div>
+                        <div>
+                          <span className="font-medium">Corporate Adoption:</span>
+                          <p className="text-muted-foreground">{data.investmentSignals.corporateAdoption}</p>
+                        </div>
+                        <div>
+                          <span className="font-medium">Patents:</span>
+                          <p className="text-muted-foreground">{data.investmentSignals.patents}</p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Opportunities & Use Cases */}
+            {data.opportunities && (
+              <Card data-testid="card-opportunities">
+                <CardHeader>
+                  <CardTitle className="flex items-center space-x-2">
+                    <Target className="w-5 h-5 text-primary" />
+                    <span>Opportunities & Use Cases</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-6">
+                  {data.opportunities.map((opp: any, index: number) => (
+                    <div key={index} className="border-l-4 border-primary/20 pl-4">
+                      <h4 className="font-semibold text-primary">{opp.title}</h4>
+                      <p className="text-sm text-muted-foreground mt-1">{opp.description}</p>
+                      <p className="text-sm font-medium text-green-600 mt-2">💡 {opp.potential}</p>
+                    </div>
+                  ))}
+                  
+                  {data.useCases && (
+                    <div className="mt-6">
+                      <h4 className="font-semibold mb-3">Industry Use Cases</h4>
+                      <div className="space-y-2">
+                        {data.useCases.map((useCase: string, index: number) => (
+                          <div key={index} className="bg-muted p-3 rounded text-sm">
+                            {useCase}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Risks & Challenges */}
+            {data.risks && (
+              <Card data-testid="card-risks">
+                <CardHeader>
+                  <CardTitle className="flex items-center space-x-2">
+                    <AlertTriangle className="w-5 h-5 text-destructive" />
+                    <span>Risks & Challenges</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-4">
+                    {data.risks.map((risk: any, index: number) => (
+                      <div key={index} className="flex items-start justify-between p-4 border rounded-lg">
+                        <div className="flex-1">
+                          <div className="flex items-center space-x-2 mb-2">
+                            <Badge 
+                              variant={risk.level === 'High' ? 'destructive' : risk.level === 'Medium' ? 'secondary' : 'default'}
+                            >
+                              {risk.level} Risk
+                            </Badge>
+                            <span className="font-medium">{risk.category}</span>
+                          </div>
+                          <p className="text-sm text-muted-foreground">{risk.description}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
             {/* Strategic Recommendations */}
             <Card data-testid="card-recommendations">
               <CardHeader>
@@ -179,7 +484,7 @@ export default function ReportPage() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {report.recommendations.map((recommendation, index) => (
+                  {(data.recommendations || []).map((rec: any, index: number) => (
                     <div
                       key={index}
                       className="flex items-start space-x-3 p-4 bg-muted rounded-lg border-l-4 border-primary/20"
@@ -188,7 +493,13 @@ export default function ReportPage() {
                       <div className="flex-shrink-0 w-6 h-6 bg-primary/10 rounded-full flex items-center justify-center mt-0.5">
                         <span className="text-primary font-semibold text-sm">{index + 1}</span>
                       </div>
-                      <p className="text-foreground text-sm leading-relaxed">{recommendation}</p>
+                      <div className="flex-1">
+                        <div className="flex items-center space-x-2 mb-1">
+                          <span className="text-sm font-medium">{rec.timeframe}</span>
+                          <Badge variant="outline">{rec.priority}</Badge>
+                        </div>
+                        <p className="text-sm leading-relaxed">{rec.action}</p>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -230,8 +541,92 @@ export default function ReportPage() {
                   </p>
                 </div>
                 <Progress value={feasibilityScore * 10} className="h-3" />
+                
+                {data.adoptionTimeline && (
+                  <div className="mt-4 p-3 bg-muted rounded">
+                    <p className="text-sm font-medium">Adoption Timeline</p>
+                    <p className="text-sm text-muted-foreground">{data.adoptionTimeline}</p>
+                  </div>
+                )}
+                
+                {data.maturityStage && (
+                  <div className="mt-3 p-3 bg-muted rounded">
+                    <p className="text-sm font-medium">Maturity Stage</p>
+                    <p className="text-sm text-muted-foreground">{data.maturityStage}</p>
+                  </div>
+                )}
               </CardContent>
             </Card>
+
+            {/* Geographic Adoption */}
+            {geographicData.length > 0 && (
+              <Card data-testid="card-geographic-adoption">
+                <CardHeader>
+                  <CardTitle className="flex items-center space-x-2">
+                    <Globe className="w-5 h-5 text-primary" />
+                    <span>Geographic Adoption</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="h-48">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={geographicData}
+                          cx="50%"
+                          cy="50%"
+                          labelLine={false}
+                          label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                          outerRadius={60}
+                          fill="#8884d8"
+                          dataKey="value"
+                        >
+                          {geographicData.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={`hsl(${index * 90}, 70%, 50%)`} />
+                          ))}
+                        </Pie>
+                        <Tooltip />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Ecosystem Players */}
+            {data.ecosystem && (
+              <Card data-testid="card-ecosystem">
+                <CardHeader>
+                  <CardTitle className="flex items-center space-x-2">
+                    <Users className="w-5 h-5 text-primary" />
+                    <span>Ecosystem Players</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {data.ecosystem.majorPlayers && (
+                    <div>
+                      <h4 className="font-semibold mb-2">Major Players</h4>
+                      <div className="flex flex-wrap gap-1">
+                        {data.ecosystem.majorPlayers.map((player: string, index: number) => (
+                          <Badge key={index} variant="default" className="text-xs">{player}</Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {data.ecosystem.startups && (
+                    <div>
+                      <h4 className="font-semibold mb-2">Key Startups</h4>
+                      <div className="flex flex-wrap gap-1">
+                        {data.ecosystem.startups.map((startup: string, index: number) => (
+                          <Badge key={index} variant="outline" className="text-xs">{startup}</Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
 
             {/* Report Details */}
             <Card data-testid="card-report-details">
@@ -264,6 +659,41 @@ export default function ReportPage() {
                 </div>
               </CardContent>
             </Card>
+
+            {/* Appendix */}
+            {data.appendix && (
+              <Card data-testid="card-appendix">
+                <CardHeader>
+                  <CardTitle className="flex items-center space-x-2">
+                    <BookOpen className="w-5 h-5 text-primary" />
+                    <span>Appendix</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {data.appendix.sources && (
+                    <div>
+                      <h4 className="font-semibold mb-2 text-sm">Sources</h4>
+                      <ul className="text-xs text-muted-foreground space-y-1">
+                        {data.appendix.sources.map((source: string, index: number) => (
+                          <li key={index}>• {source}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  
+                  {data.appendix.relatedTechnologies && (
+                    <div>
+                      <h4 className="font-semibold mb-2 text-sm">Related Technologies</h4>
+                      <div className="flex flex-wrap gap-1">
+                        {data.appendix.relatedTechnologies.map((tech: string, index: number) => (
+                          <Badge key={index} variant="outline" className="text-xs">{tech}</Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
           </div>
         </div>
       </div>
