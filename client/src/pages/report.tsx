@@ -1,13 +1,18 @@
 import { useParams } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { ArrowLeft, Download, BarChart3, TrendingUp, CheckCircle, User, Calendar, Star, Target, AlertTriangle, Users, Lightbulb, Globe, BookOpen, Building, Zap, Shield } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import { ArrowLeft, Download, Share, TrendingUp, Target, Shield, Users, Lightbulb, ChevronRight, Star, AlertTriangle, CheckCircle, Activity, BarChart3, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ScatterChart, Scatter } from "recharts";
+import { useState, useEffect } from "react";
 import jsPDF from "jspdf";
+import html2canvas from "html2canvas";
+import AriLabLogo from "@/components/AriLabLogo";
+import RadarChart from "@/components/RadarChart";
+import CircularProgress from "@/components/CircularProgress";
 
 interface Report {
   id: string;
@@ -21,14 +26,51 @@ interface Report {
   createdAt: string;
 }
 
+const containerVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.1
+    }
+  }
+};
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.6, ease: "easeOut" }
+  }
+};
+
+const flipVariants = {
+  front: { rotateY: 0 },
+  back: { rotateY: 180 }
+};
+
 export default function ReportPage() {
   const { id } = useParams();
   const { toast } = useToast();
+  const [flippedCards, setFlippedCards] = useState<Set<number>>(new Set());
 
   const { data: report, isLoading, error } = useQuery<Report>({
     queryKey: ['/api/reports', id],
     enabled: !!id
   });
+
+  const flipCard = (index: number) => {
+    setFlippedCards(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(index)) {
+        newSet.delete(index);
+      } else {
+        newSet.add(index);
+      }
+      return newSet;
+    });
+  };
 
   const exportMutation = useMutation({
     mutationFn: async () => {
@@ -63,21 +105,8 @@ export default function ReportPage() {
       pdf.setFontSize(12);
       pdf.setFont(undefined, 'normal');
       yPosition = addWrappedText(`Generated on: ${report.reportData?.date || new Date(report.createdAt).toLocaleDateString()}`, margin, yPosition, pageWidth - 2 * margin);
+      yPosition = addWrappedText(`AriLab Tech Vision - Spain`, margin, yPosition + 5, pageWidth - 2 * margin);
       
-      yPosition += 15;
-      pdf.setFontSize(14);
-      pdf.setFont(undefined, 'bold');
-      yPosition = addWrappedText("Key Highlights:", margin, yPosition, pageWidth - 2 * margin, 14);
-      
-      pdf.setFont(undefined, 'normal');
-      pdf.setFontSize(11);
-      if (report.reportData?.highlights) {
-        report.reportData.highlights.forEach((highlight: string) => {
-          yPosition += 5;
-          yPosition = addWrappedText(`• ${highlight}`, margin + 10, yPosition, pageWidth - 2 * margin - 10);
-        });
-      }
-
       // Executive Summary
       checkNewPage(50);
       yPosition += 20;
@@ -89,12 +118,6 @@ export default function ReportPage() {
       pdf.setFontSize(11);
       pdf.setFont(undefined, 'normal');
       yPosition = addWrappedText(report.executiveSummary, margin, yPosition, pageWidth - 2 * margin);
-      
-      if (report.reportData?.keyTakeaway) {
-        yPosition += 10;
-        pdf.setFont(undefined, 'bold');
-        yPosition = addWrappedText(`Key Takeaway: ${report.reportData.keyTakeaway}`, margin, yPosition, pageWidth - 2 * margin);
-      }
 
       // Feasibility Score
       checkNewPage(40);
@@ -107,36 +130,6 @@ export default function ReportPage() {
       pdf.setFontSize(12);
       pdf.setFont(undefined, 'normal');
       yPosition = addWrappedText(`Feasibility Score: ${report.feasibilityScore}/10`, margin, yPosition, pageWidth - 2 * margin);
-      
-      if (report.reportData?.adoptionTimeline) {
-        yPosition += 7;
-        yPosition = addWrappedText(`Adoption Timeline: ${report.reportData.adoptionTimeline}`, margin, yPosition, pageWidth - 2 * margin);
-      }
-      
-      if (report.reportData?.maturityStage) {
-        yPosition += 7;
-        yPosition = addWrappedText(`Maturity Stage: ${report.reportData.maturityStage}`, margin, yPosition, pageWidth - 2 * margin);
-      }
-
-      // Technology Overview
-      if (report.reportData?.technologyOverview) {
-        checkNewPage(60);
-        yPosition += 20;
-        pdf.setFontSize(16);
-        pdf.setFont(undefined, 'bold');
-        yPosition = addWrappedText("Technology Overview", margin, yPosition, pageWidth - 2 * margin, 16);
-        
-        yPosition += 10;
-        pdf.setFontSize(11);
-        pdf.setFont(undefined, 'normal');
-        yPosition = addWrappedText(report.reportData.technologyOverview.definition, margin, yPosition, pageWidth - 2 * margin);
-        
-        yPosition += 10;
-        yPosition = addWrappedText(`R&D Status: ${report.reportData.technologyOverview.rdStatus}`, margin, yPosition, pageWidth - 2 * margin);
-        
-        yPosition += 10;
-        yPosition = addWrappedText(`Impacted Industries: ${report.reportData.technologyOverview.impactedIndustries.join(', ')}`, margin, yPosition, pageWidth - 2 * margin);
-      }
 
       // Strategic Recommendations
       if (report.reportData?.recommendations) {
@@ -159,7 +152,7 @@ export default function ReportPage() {
         });
       }
 
-      const fileName = `${(report.reportData?.title || report.title).replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+      const fileName = `AriLab_Tech_Vision_Report_${(report.reportData?.title || report.title).replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
       pdf.save(fileName);
       
       return { success: true };
@@ -167,12 +160,12 @@ export default function ReportPage() {
     onSuccess: () => {
       toast({
         title: "Report Exported",
-        description: "Your comprehensive PDF report has been downloaded successfully.",
+        description: "Your AriLab Tech Vision Report has been downloaded successfully.",
       });
     },
     onError: () => {
       toast({
-        title: "Export Failed",
+        title: "Export Failed", 
         description: "Unable to export the report. Please try again.",
         variant: "destructive",
       });
@@ -181,25 +174,38 @@ export default function ReportPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-muted flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full mx-auto mb-4"></div>
-          <p className="text-muted-foreground">Loading comprehensive report...</p>
-        </div>
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
+        <motion.div 
+          className="text-center"
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.5 }}
+        >
+          <motion.div 
+            className="w-12 h-12 border-4 border-indigo-200 border-t-indigo-600 rounded-full mx-auto mb-4"
+            animate={{ rotate: 360 }}
+            transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+          />
+          <p className="text-muted-foreground font-medium">Loading Tech Vision Report...</p>
+        </motion.div>
       </div>
     );
   }
 
   if (error || !report) {
     return (
-      <div className="min-h-screen bg-muted flex items-center justify-center">
-        <div className="text-center">
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
+        <motion.div 
+          className="text-center"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
           <p className="text-destructive mb-4">Report not found</p>
           <Button onClick={() => window.history.back()}>
             <ArrowLeft className="w-4 h-4 mr-2" />
             Go Back
           </Button>
-        </div>
+        </motion.div>
       </div>
     );
   }
@@ -207,438 +213,538 @@ export default function ReportPage() {
   const feasibilityScore = parseFloat(report.feasibilityScore);
   const data = report.reportData || {};
 
-  const riskColors = {
-    Low: '#22c55e',
-    Medium: '#f59e0b', 
-    High: '#ef4444'
+  // Sample radar chart data
+  const radarData = {
+    feasibility: feasibilityScore * 10,
+    marketAdoption: 75,
+    risk: 30,
+    investmentActivity: 85,
+    rdActivity: 90
   };
 
-  const geographicData = data.ecosystem?.geographicAdoption ? 
-    Object.entries(data.ecosystem.geographicAdoption).map(([name, value]) => ({
-      name,
-      value: parseInt(value as string)
-    })) : [];
+  // Sample competitor data
+  const competitorData = [
+    { name: "Microsoft", innovation: 85, adoption: 90 },
+    { name: "Google", innovation: 90, adoption: 85 },
+    { name: "Amazon", innovation: 80, adoption: 95 },
+    { name: "OpenAI", innovation: 95, adoption: 70 },
+    { name: "Meta", innovation: 75, adoption: 80 },
+  ];
+
+  // Opportunities and Risks data
+  const opportunitiesRisks = data.opportunities?.slice(0, 4).map((opp: any, index: number) => ({
+    opportunity: opp,
+    risk: data.risks?.[index] || { 
+      category: "Market Risk", 
+      level: "Medium", 
+      description: "Potential market volatility and competition" 
+    }
+  })) || [];
+
+  // Timeline roadmap data
+  const timelineItems = [
+    { period: "Near-term", timeframe: "1-2 years", status: "active", description: "Pilot implementation" },
+    { period: "Mid-term", timeframe: "3-5 years", status: "planned", description: "Scale deployment" },
+    { period: "Long-term", timeframe: "5+ years", status: "future", description: "Full integration" }
+  ];
 
   return (
-    <div className="min-h-screen bg-muted">
+    <motion.div 
+      className="min-h-screen bg-gray-50 dark:bg-gray-900"
+      initial="hidden"
+      animate="visible"
+      variants={containerVariants}
+    >
       {/* Header */}
-      <div className="bg-gradient-to-r from-indigo-600 to-indigo-700 shadow-sm">
+      <motion.div 
+        className="bg-gradient-to-r from-indigo-600 via-indigo-700 to-orange-500 shadow-xl"
+        variants={itemVariants}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => window.history.back()}
-                className="text-white hover:bg-white/10"
-                data-testid="button-back"
-              >
-                <ArrowLeft className="w-4 h-4 mr-2" />
-                Back
-              </Button>
-              <div>
+            <div className="flex items-center space-x-6">
+              <AriLabLogo className="text-white" />
+              <div className="border-l border-white/20 pl-6">
                 <h1 className="text-2xl font-bold text-white" data-testid="report-title">
-                  📊 Tech Vision Report
+                  📊 Tech Vision Report – {data.query || report.query}
                 </h1>
-                <p className="text-indigo-200 text-sm">{data.title || report.title}</p>
+                <p className="text-indigo-100 text-sm mt-1">Advanced Technology Analysis & Strategic Insights</p>
               </div>
             </div>
             
-            <Button
-              onClick={() => exportMutation.mutate()}
-              disabled={exportMutation.isPending}
-              className="bg-white/10 hover:bg-white/20 text-white border-white/20"
-              data-testid="button-export"
-            >
-              <Download className="w-4 h-4 mr-2" />
-              {exportMutation.isPending ? 'Exporting...' : 'Export PDF'}
-            </Button>
+            <div className="text-right text-white">
+              <p className="text-sm opacity-90">Generated on</p>
+              <p className="font-semibold">{data.date || new Date(report.createdAt).toLocaleDateString()}</p>
+            </div>
           </div>
         </div>
-      </div>
+      </motion.div>
 
       {/* Content */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Cover Section */}
-        <Card className="mb-8" data-testid="card-cover">
-          <CardHeader className="text-center">
-            <CardTitle className="text-3xl font-bold">{data.title || report.title}</CardTitle>
-            <CardDescription className="text-lg">
-              Generated on: {data.date || new Date(report.createdAt).toLocaleDateString()}
-            </CardDescription>
-            {data.highlights && (
-              <div className="mt-4 space-y-2">
-                {data.highlights.map((highlight: string, index: number) => (
-                  <Badge key={index} variant="secondary" className="mx-1">
-                    {highlight}
-                  </Badge>
-                ))}
-              </div>
-            )}
-          </CardHeader>
-        </Card>
+        
+        {/* Executive Summary */}
+        <motion.div variants={itemVariants} className="mb-8">
+          <Card className="bg-white dark:bg-gray-800 shadow-xl border-0 rounded-2xl overflow-hidden" data-testid="card-executive-summary">
+            <CardHeader className="bg-gradient-to-r from-indigo-50 to-orange-50 dark:from-indigo-900/20 dark:to-orange-900/20">
+              <CardTitle className="flex items-center space-x-3 text-xl">
+                <motion.div
+                  className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-orange-500 rounded-lg flex items-center justify-center"
+                  whileHover={{ scale: 1.05 }}
+                >
+                  <Lightbulb className="w-5 h-5 text-white" />
+                </motion.div>
+                <span>Executive Summary</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-6">
+              <motion.p 
+                className="text-muted-foreground leading-relaxed text-lg mb-4"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 0.3, duration: 0.8 }}
+              >
+                {report.executiveSummary}
+              </motion.p>
+              {data.keyTakeaway && (
+                <motion.div 
+                  className="bg-gradient-to-r from-indigo-100 to-orange-100 dark:from-indigo-900/30 dark:to-orange-900/30 border-l-4 border-gradient-to-b from-indigo-500 to-orange-500 p-4 rounded-r-lg"
+                  initial={{ x: -20, opacity: 0 }}
+                  animate={{ x: 0, opacity: 1 }}
+                  transition={{ delay: 0.5, duration: 0.6 }}
+                >
+                  <p className="font-semibold text-indigo-800 dark:text-indigo-200">
+                    Key Takeaway: {data.keyTakeaway}
+                  </p>
+                </motion.div>
+              )}
+            </CardContent>
+          </Card>
+        </motion.div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          
           {/* Left Column - Main Content */}
           <div className="lg:col-span-2 space-y-8">
             
-            {/* Executive Summary */}
-            <Card data-testid="card-executive-summary">
-              <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <User className="w-5 h-5 text-primary" />
-                  <span>Executive Summary</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-muted-foreground leading-relaxed mb-4">
-                  {report.executiveSummary}
-                </p>
-                {data.keyTakeaway && (
-                  <div className="bg-primary/10 border-l-4 border-primary p-4 rounded">
-                    <p className="font-semibold">Key Takeaway: {data.keyTakeaway}</p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Technology Overview */}
-            {data.technologyOverview && (
-              <Card data-testid="card-technology-overview">
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <Lightbulb className="w-5 h-5 text-primary" />
-                    <span>Technology Overview</span>
+            {/* Feasibility & Adoption */}
+            <motion.div variants={itemVariants}>
+              <Card className="bg-white dark:bg-gray-800 shadow-xl border-0 rounded-2xl overflow-hidden" data-testid="card-feasibility">
+                <CardHeader className="bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-900/20 dark:to-purple-900/20">
+                  <CardTitle className="flex items-center space-x-3 text-xl">
+                    <motion.div
+                      className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-500 rounded-lg flex items-center justify-center"
+                      whileHover={{ scale: 1.05 }}
+                    >
+                      <Target className="w-5 h-5 text-white" />
+                    </motion.div>
+                    <span>Feasibility & Adoption</span>
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  <div>
-                    <h4 className="font-semibold mb-2">Definition</h4>
-                    <p className="text-sm text-muted-foreground">{data.technologyOverview.definition}</p>
-                  </div>
-                  <div>
-                    <h4 className="font-semibold mb-2">R&D Status</h4>
-                    <p className="text-sm text-muted-foreground">{data.technologyOverview.rdStatus}</p>
-                  </div>
-                  <div>
-                    <h4 className="font-semibold mb-2">Impacted Industries</h4>
-                    <div className="flex flex-wrap gap-2">
-                      {data.technologyOverview.impactedIndustries.map((industry: string, index: number) => (
-                        <Badge key={index} variant="outline">{industry}</Badge>
-                      ))}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Trend Chart */}
-            <Card data-testid="card-trend-chart">
-              <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <TrendingUp className="w-5 h-5 text-primary" />
-                  <span>Interest Trend Analysis</span>
-                </CardTitle>
-                <CardDescription>
-                  Technology interest and adoption trends over the past 6 months
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="h-80">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={report.trendData}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="month" />
-                      <YAxis />
-                      <Tooltip />
-                      <Line 
-                        type="monotone" 
-                        dataKey="interest" 
-                        stroke="hsl(var(--primary))" 
-                        strokeWidth={3}
-                        dot={{ fill: "hsl(var(--primary))", strokeWidth: 2, r: 4 }}
+                <CardContent className="p-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div className="text-center">
+                      <CircularProgress 
+                        value={feasibilityScore} 
+                        max={10}
+                        size={140}
+                        label="Feasibility Score"
                       />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Market Trends & Signals */}
-            {data.marketTrends && (
-              <Card data-testid="card-market-trends">
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <Globe className="w-5 h-5 text-primary" />
-                    <span>Market Trends & Signals</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-3">
-                    {data.marketTrends.map((trend: string, index: number) => (
-                      <div key={index} className="flex items-start space-x-3">
-                        <div className="w-2 h-2 bg-primary rounded-full mt-2"></div>
-                        <p className="text-sm">{trend}</p>
-                      </div>
-                    ))}
-                  </div>
-                  
-                  {data.investmentSignals && (
-                    <div className="mt-6 bg-muted p-4 rounded-lg">
-                      <h4 className="font-semibold mb-3">Investment Signals</h4>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-                        <div>
-                          <span className="font-medium">Funding:</span>
-                          <p className="text-muted-foreground">{data.investmentSignals.funding}</p>
-                        </div>
-                        <div>
-                          <span className="font-medium">Corporate Adoption:</span>
-                          <p className="text-muted-foreground">{data.investmentSignals.corporateAdoption}</p>
-                        </div>
-                        <div>
-                          <span className="font-medium">Patents:</span>
-                          <p className="text-muted-foreground">{data.investmentSignals.patents}</p>
-                        </div>
-                      </div>
+                      <motion.div
+                        className="mt-4"
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: 1.8 }}
+                      >
+                        <Badge variant={feasibilityScore >= 8 ? "default" : feasibilityScore >= 6 ? "secondary" : "destructive"}>
+                          {feasibilityScore >= 8 ? 'Highly Feasible' :
+                           feasibilityScore >= 6 ? 'Moderately Feasible' :
+                           'Low Feasibility'}
+                        </Badge>
+                      </motion.div>
                     </div>
-                  )}
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Opportunities & Use Cases */}
-            {data.opportunities && (
-              <Card data-testid="card-opportunities">
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <Target className="w-5 h-5 text-primary" />
-                    <span>Opportunities & Use Cases</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                  {data.opportunities.map((opp: any, index: number) => (
-                    <div key={index} className="border-l-4 border-primary/20 pl-4">
-                      <h4 className="font-semibold text-primary">{opp.title}</h4>
-                      <p className="text-sm text-muted-foreground mt-1">{opp.description}</p>
-                      <p className="text-sm font-medium text-green-600 mt-2">💡 {opp.potential}</p>
-                    </div>
-                  ))}
-                  
-                  {data.useCases && (
-                    <div className="mt-6">
-                      <h4 className="font-semibold mb-3">Industry Use Cases</h4>
-                      <div className="space-y-2">
-                        {data.useCases.map((useCase: string, index: number) => (
-                          <div key={index} className="bg-muted p-3 rounded text-sm">
-                            {useCase}
-                          </div>
+                    
+                    <div>
+                      <h4 className="font-semibold mb-4">Adoption Timeline</h4>
+                      <div className="space-y-4">
+                        {timelineItems.map((item, index) => (
+                          <motion.div
+                            key={index}
+                            className="flex items-center space-x-3"
+                            initial={{ x: -20, opacity: 0 }}
+                            animate={{ x: 0, opacity: 1 }}
+                            transition={{ delay: 2 + index * 0.2 }}
+                          >
+                            <motion.div
+                              className={`w-3 h-3 rounded-full ${
+                                item.status === 'active' ? 'bg-indigo-500' :
+                                item.status === 'planned' ? 'bg-orange-500' :
+                                'bg-gray-300'
+                              }`}
+                              initial={{ scale: 0 }}
+                              animate={{ scale: 1 }}
+                              transition={{ delay: 2.2 + index * 0.2, type: "spring", stiffness: 400 }}
+                            />
+                            <div>
+                              <p className="font-medium text-sm">{item.period}</p>
+                              <p className="text-xs text-muted-foreground">{item.timeframe}</p>
+                            </div>
+                          </motion.div>
                         ))}
                       </div>
+                      
+                      {data.maturityStage && (
+                        <motion.div
+                          className="mt-6 p-3 bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-800 dark:to-gray-700 rounded-lg"
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: 2.8 }}
+                        >
+                          <p className="text-sm font-medium">Maturity Stage</p>
+                          <p className="text-sm text-muted-foreground">{data.maturityStage}</p>
+                        </motion.div>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </motion.div>
+
+            {/* Radar Chart */}
+            <motion.div variants={itemVariants}>
+              <Card className="bg-white dark:bg-gray-800 shadow-xl border-0 rounded-2xl overflow-hidden" data-testid="card-radar-chart">
+                <CardHeader className="bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20">
+                  <CardTitle className="flex items-center space-x-3 text-xl">
+                    <motion.div
+                      className="w-10 h-10 bg-gradient-to-br from-purple-500 to-pink-500 rounded-lg flex items-center justify-center"
+                      whileHover={{ scale: 1.05 }}
+                    >
+                      <Activity className="w-5 h-5 text-white" />
+                    </motion.div>
+                    <span>Technology Assessment Radar</span>
+                  </CardTitle>
+                  <CardDescription>Multi-dimensional analysis of key technology metrics</CardDescription>
+                </CardHeader>
+                <CardContent className="p-6">
+                  <RadarChart data={radarData} className="w-full" />
+                </CardContent>
+              </Card>
+            </motion.div>
+
+            {/* Market Trends */}
+            <motion.div variants={itemVariants}>
+              <Card className="bg-white dark:bg-gray-800 shadow-xl border-0 rounded-2xl overflow-hidden" data-testid="card-market-trends">
+                <CardHeader className="bg-gradient-to-r from-green-50 to-teal-50 dark:from-green-900/20 dark:to-teal-900/20">
+                  <CardTitle className="flex items-center space-x-3 text-xl">
+                    <motion.div
+                      className="w-10 h-10 bg-gradient-to-br from-green-500 to-teal-500 rounded-lg flex items-center justify-center"
+                      whileHover={{ scale: 1.05 }}
+                    >
+                      <TrendingUp className="w-5 h-5 text-white" />
+                    </motion.div>
+                    <span>Market Trends</span>
+                  </CardTitle>
+                  <CardDescription>Interest and adoption patterns over time</CardDescription>
+                </CardHeader>
+                <CardContent className="p-6">
+                  <div className="h-80 mb-6">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={report.trendData}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                        <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" />
+                        <YAxis stroke="hsl(var(--muted-foreground))" />
+                        <Tooltip 
+                          contentStyle={{
+                            backgroundColor: 'hsl(var(--card))',
+                            border: '1px solid hsl(var(--border))',
+                            borderRadius: '8px'
+                          }}
+                        />
+                        <Line 
+                          type="monotone" 
+                          dataKey="interest" 
+                          stroke="url(#gradient)"
+                          strokeWidth={3}
+                          dot={{ fill: "hsl(238.7 83.5% 66.7%)", strokeWidth: 2, r: 5 }}
+                          activeDot={{ r: 8, stroke: "hsl(238.7 83.5% 66.7%)", strokeWidth: 2 }}
+                        />
+                        <defs>
+                          <linearGradient id="gradient" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stopColor="hsl(238.7 83.5% 66.7%)" />
+                            <stop offset="100%" stopColor="hsl(20.5 90.2% 48.2%)" />
+                          </linearGradient>
+                        </defs>
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                  
+                  {data.marketTrends && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {data.marketTrends.slice(0, 4).map((trend: string, index: number) => (
+                        <motion.div
+                          key={index}
+                          className="p-4 bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-800 dark:to-gray-700 rounded-lg border border-gray-200 dark:border-gray-600 hover:shadow-lg transition-all duration-300"
+                          initial={{ opacity: 0, y: 20 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: 3 + index * 0.1 }}
+                          whileHover={{ y: -2, scale: 1.02 }}
+                        >
+                          <div className="flex items-start space-x-3">
+                            <div className="w-2 h-2 bg-gradient-to-r from-indigo-500 to-orange-500 rounded-full mt-2"></div>
+                            <p className="text-sm font-medium">{trend}</p>
+                          </div>
+                        </motion.div>
+                      ))}
                     </div>
                   )}
                 </CardContent>
               </Card>
-            )}
+            </motion.div>
 
-            {/* Risks & Challenges */}
-            {data.risks && (
-              <Card data-testid="card-risks">
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <AlertTriangle className="w-5 h-5 text-destructive" />
-                    <span>Risks & Challenges</span>
+            {/* Opportunities & Risks */}
+            <motion.div variants={itemVariants}>
+              <Card className="bg-white dark:bg-gray-800 shadow-xl border-0 rounded-2xl overflow-hidden" data-testid="card-opportunities-risks">
+                <CardHeader className="bg-gradient-to-r from-yellow-50 to-red-50 dark:from-yellow-900/20 dark:to-red-900/20">
+                  <CardTitle className="flex items-center space-x-3 text-xl">
+                    <motion.div
+                      className="w-10 h-10 bg-gradient-to-br from-yellow-500 to-red-500 rounded-lg flex items-center justify-center"
+                      whileHover={{ scale: 1.05 }}
+                    >
+                      <Shield className="w-5 h-5 text-white" />
+                    </motion.div>
+                    <span>Opportunities & Risks</span>
                   </CardTitle>
+                  <CardDescription>Click cards to flip between opportunities and risks</CardDescription>
                 </CardHeader>
-                <CardContent>
-                  <div className="space-y-4">
-                    {data.risks.map((risk: any, index: number) => (
-                      <div key={index} className="flex items-start justify-between p-4 border rounded-lg">
-                        <div className="flex-1">
-                          <div className="flex items-center space-x-2 mb-2">
-                            <Badge 
-                              variant={risk.level === 'High' ? 'destructive' : risk.level === 'Medium' ? 'secondary' : 'default'}
-                            >
-                              {risk.level} Risk
-                            </Badge>
-                            <span className="font-medium">{risk.category}</span>
+                <CardContent className="p-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {opportunitiesRisks.map((item: any, index: number) => (
+                      <motion.div
+                        key={index}
+                        className="relative h-48 cursor-pointer perspective-1000"
+                        onClick={() => flipCard(index)}
+                        whileHover={{ scale: 1.02 }}
+                        style={{ perspective: "1000px" }}
+                        data-testid={`flip-card-${index}`}
+                      >
+                        <motion.div
+                          className="relative w-full h-full transition-transform duration-600 preserve-3d"
+                          animate={{ rotateY: flippedCards.has(index) ? 180 : 0 }}
+                          style={{ transformStyle: "preserve-3d" }}
+                        >
+                          {/* Front - Opportunity */}
+                          <div 
+                            className="absolute inset-0 w-full h-full bg-gradient-to-br from-green-100 to-green-200 dark:from-green-900/40 dark:to-green-800/40 rounded-lg p-4 border border-green-300 dark:border-green-600 backface-hidden"
+                            style={{ backfaceVisibility: "hidden" }}
+                          >
+                            <div className="flex items-start justify-between mb-2">
+                              <CheckCircle className="w-5 h-5 text-green-600" />
+                              <Badge variant="default" className="bg-green-600">Opportunity</Badge>
+                            </div>
+                            <h4 className="font-semibold text-green-800 dark:text-green-200 mb-2">{item.opportunity?.title || 'Market Opportunity'}</h4>
+                            <p className="text-sm text-green-700 dark:text-green-300 mb-3">{item.opportunity?.description || 'Significant growth potential in target market'}</p>
+                            <p className="text-xs font-medium text-green-600 dark:text-green-400">💡 {item.opportunity?.potential || 'High growth potential'}</p>
                           </div>
-                          <p className="text-sm text-muted-foreground">{risk.description}</p>
-                        </div>
-                      </div>
+                          
+                          {/* Back - Risk */}
+                          <div 
+                            className="absolute inset-0 w-full h-full bg-gradient-to-br from-red-100 to-red-200 dark:from-red-900/40 dark:to-red-800/40 rounded-lg p-4 border border-red-300 dark:border-red-600 backface-hidden"
+                            style={{ backfaceVisibility: "hidden", transform: "rotateY(180deg)" }}
+                          >
+                            <div className="flex items-start justify-between mb-2">
+                              <AlertTriangle className="w-5 h-5 text-red-600" />
+                              <Badge variant="destructive" className="bg-red-600">{item.risk?.level || 'Medium'} Risk</Badge>
+                            </div>
+                            <h4 className="font-semibold text-red-800 dark:text-red-200 mb-2">{item.risk?.category || 'Market Risk'}</h4>
+                            <p className="text-sm text-red-700 dark:text-red-300">{item.risk?.description || 'Market volatility and competition challenges'}</p>
+                          </div>
+                        </motion.div>
+                      </motion.div>
                     ))}
                   </div>
                 </CardContent>
               </Card>
-            )}
+            </motion.div>
 
-            {/* Strategic Recommendations */}
-            <Card data-testid="card-recommendations">
-              <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <CheckCircle className="w-5 h-5 text-primary" />
-                  <span>Strategic Recommendations</span>
-                </CardTitle>
-                <CardDescription>
-                  Actionable insights and next steps for implementation
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {(data.recommendations || []).map((rec: any, index: number) => (
-                    <div
-                      key={index}
-                      className="flex items-start space-x-3 p-4 bg-muted rounded-lg border-l-4 border-primary/20"
-                      data-testid={`recommendation-${index}`}
+            {/* Competitor & Ecosystem */}
+            <motion.div variants={itemVariants}>
+              <Card className="bg-white dark:bg-gray-800 shadow-xl border-0 rounded-2xl overflow-hidden" data-testid="card-ecosystem">
+                <CardHeader className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20">
+                  <CardTitle className="flex items-center space-x-3 text-xl">
+                    <motion.div
+                      className="w-10 h-10 bg-gradient-to-br from-blue-500 to-indigo-500 rounded-lg flex items-center justify-center"
+                      whileHover={{ scale: 1.05 }}
                     >
-                      <div className="flex-shrink-0 w-6 h-6 bg-primary/10 rounded-full flex items-center justify-center mt-0.5">
-                        <span className="text-primary font-semibold text-sm">{index + 1}</span>
-                      </div>
-                      <div className="flex-1">
-                        <div className="flex items-center space-x-2 mb-1">
-                          <span className="text-sm font-medium">{rec.timeframe}</span>
-                          <Badge variant="outline">{rec.priority}</Badge>
-                        </div>
-                        <p className="text-sm leading-relaxed">{rec.action}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Right Column - Sidebar */}
-          <div className="space-y-6">
-            {/* Feasibility Score */}
-            <Card data-testid="card-feasibility-score">
-              <CardHeader>
-                <CardTitle className="flex items-center space-x-2">
-                  <BarChart3 className="w-5 h-5 text-primary" />
-                  <span>Feasibility Score</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-center mb-4">
-                  <div className="text-4xl font-bold text-primary mb-2">
-                    {feasibilityScore.toFixed(1)}
-                  </div>
-                  <div className="flex items-center justify-center space-x-1">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <Star
-                        key={star}
-                        className={`w-5 h-5 ${
-                          star <= feasibilityScore / 2 
-                            ? 'text-yellow-400 fill-yellow-400' 
-                            : 'text-gray-300'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  <p className="text-muted-foreground text-sm mt-2">
-                    {feasibilityScore >= 8 ? 'Highly Feasible' :
-                     feasibilityScore >= 6 ? 'Moderately Feasible' :
-                     'Low Feasibility'}
-                  </p>
-                </div>
-                <Progress value={feasibilityScore * 10} className="h-3" />
-                
-                {data.adoptionTimeline && (
-                  <div className="mt-4 p-3 bg-muted rounded">
-                    <p className="text-sm font-medium">Adoption Timeline</p>
-                    <p className="text-sm text-muted-foreground">{data.adoptionTimeline}</p>
-                  </div>
-                )}
-                
-                {data.maturityStage && (
-                  <div className="mt-3 p-3 bg-muted rounded">
-                    <p className="text-sm font-medium">Maturity Stage</p>
-                    <p className="text-sm text-muted-foreground">{data.maturityStage}</p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Geographic Adoption */}
-            {geographicData.length > 0 && (
-              <Card data-testid="card-geographic-adoption">
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <Globe className="w-5 h-5 text-primary" />
-                    <span>Geographic Adoption</span>
+                      <Users className="w-5 h-5 text-white" />
+                    </motion.div>
+                    <span>Competitor & Ecosystem Analysis</span>
                   </CardTitle>
+                  <CardDescription>Innovation vs Adoption scatter plot</CardDescription>
                 </CardHeader>
-                <CardContent>
-                  <div className="h-48">
+                <CardContent className="p-6">
+                  <div className="h-80">
                     <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={geographicData}
-                          cx="50%"
-                          cy="50%"
-                          labelLine={false}
-                          label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                          outerRadius={60}
-                          fill="#8884d8"
-                          dataKey="value"
-                        >
-                          {geographicData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={`hsl(${index * 90}, 70%, 50%)`} />
-                          ))}
-                        </Pie>
-                        <Tooltip />
-                      </PieChart>
+                      <ScatterChart data={competitorData}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                        <XAxis 
+                          dataKey="innovation" 
+                          name="Innovation"
+                          stroke="hsl(var(--muted-foreground))"
+                          label={{ value: 'Innovation Score', position: 'insideBottom', offset: -5 }}
+                        />
+                        <YAxis 
+                          dataKey="adoption" 
+                          name="Adoption"
+                          stroke="hsl(var(--muted-foreground))"
+                          label={{ value: 'Adoption Rate', angle: -90, position: 'insideLeft' }}
+                        />
+                        <Tooltip 
+                          cursor={{ strokeDasharray: '3 3' }}
+                          content={({ active, payload }) => {
+                            if (active && payload && payload.length) {
+                              const data = payload[0].payload;
+                              return (
+                                <div className="bg-white dark:bg-gray-800 p-3 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg">
+                                  <p className="font-semibold">{data.name}</p>
+                                  <p className="text-sm">Innovation: {data.innovation}%</p>
+                                  <p className="text-sm">Adoption: {data.adoption}%</p>
+                                </div>
+                              );
+                            }
+                            return null;
+                          }}
+                        />
+                        <Scatter 
+                          dataKey="adoption" 
+                          fill="hsl(238.7 83.5% 66.7%)"
+                        />
+                      </ScatterChart>
                     </ResponsiveContainer>
                   </div>
                 </CardContent>
               </Card>
-            )}
+            </motion.div>
+          </div>
 
-            {/* Ecosystem Players */}
-            {data.ecosystem && (
-              <Card data-testid="card-ecosystem">
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <Users className="w-5 h-5 text-primary" />
-                    <span>Ecosystem Players</span>
+          {/* Right Column - Sidebar */}
+          <div className="space-y-6">
+            
+            {/* Strategic Recommendations */}
+            <motion.div variants={itemVariants}>
+              <Card className="bg-white dark:bg-gray-800 shadow-xl border-0 rounded-2xl overflow-hidden" data-testid="card-recommendations">
+                <CardHeader className="bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-900/20 dark:to-indigo-900/20">
+                  <CardTitle className="flex items-center space-x-3">
+                    <motion.div
+                      className="w-8 h-8 bg-gradient-to-br from-purple-500 to-indigo-500 rounded-lg flex items-center justify-center"
+                      whileHover={{ scale: 1.05 }}
+                    >
+                      <CheckCircle className="w-4 h-4 text-white" />
+                    </motion.div>
+                    <span>Strategic Recommendations</span>
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  {data.ecosystem.majorPlayers && (
-                    <div>
-                      <h4 className="font-semibold mb-2">Major Players</h4>
-                      <div className="flex flex-wrap gap-1">
-                        {data.ecosystem.majorPlayers.map((player: string, index: number) => (
-                          <Badge key={index} variant="default" className="text-xs">{player}</Badge>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  
-                  {data.ecosystem.startups && (
-                    <div>
-                      <h4 className="font-semibold mb-2">Key Startups</h4>
-                      <div className="flex flex-wrap gap-1">
-                        {data.ecosystem.startups.map((startup: string, index: number) => (
-                          <Badge key={index} variant="outline" className="text-xs">{startup}</Badge>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                <CardContent className="p-4">
+                  <div className="space-y-3">
+                    {(data.recommendations || []).slice(0, 5).map((rec: any, index: number) => (
+                      <motion.div
+                        key={index}
+                        className="p-3 bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-800 dark:to-gray-700 rounded-lg border border-gray-200 dark:border-gray-600"
+                        initial={{ opacity: 0, x: 20 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 4 + index * 0.1 }}
+                        data-testid={`recommendation-${index}`}
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-xs font-medium text-muted-foreground">{rec.timeframe}</span>
+                          <motion.div
+                            animate={rec.priority === "🚀 Adopt Now" ? { scale: [1, 1.1, 1] } : {}}
+                            transition={{ duration: 2, repeat: Infinity }}
+                          >
+                            <Badge 
+                              variant={rec.priority === "🚀 Adopt Now" ? "default" : rec.priority === "👀 Monitor" ? "secondary" : "outline"}
+                              className={rec.priority === "🚀 Adopt Now" ? "bg-gradient-to-r from-indigo-500 to-orange-500 text-white" : ""}
+                            >
+                              {rec.priority}
+                            </Badge>
+                          </motion.div>
+                        </div>
+                        <p className="text-sm">{rec.action}</p>
+                      </motion.div>
+                    ))}
+                  </div>
                 </CardContent>
               </Card>
-            )}
+            </motion.div>
+
+            {/* Export & Share */}
+            <motion.div variants={itemVariants}>
+              <Card className="bg-white dark:bg-gray-800 shadow-xl border-0 rounded-2xl overflow-hidden" data-testid="card-export">
+                <CardHeader className="bg-gradient-to-r from-orange-50 to-yellow-50 dark:from-orange-900/20 dark:to-yellow-900/20">
+                  <CardTitle className="flex items-center space-x-3">
+                    <motion.div
+                      className="w-8 h-8 bg-gradient-to-br from-orange-500 to-yellow-500 rounded-lg flex items-center justify-center"
+                      whileHover={{ scale: 1.05 }}
+                    >
+                      <Download className="w-4 h-4 text-white" />
+                    </motion.div>
+                    <span>Export & Share</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-4 space-y-3">
+                  <motion.div
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                  >
+                    <Button
+                      onClick={() => exportMutation.mutate()}
+                      disabled={exportMutation.isPending}
+                      className="w-full bg-gradient-to-r from-indigo-600 to-orange-500 hover:from-indigo-700 hover:to-orange-600 text-white border-0 shadow-lg"
+                      data-testid="button-export"
+                    >
+                      <Download className="w-4 h-4 mr-2" />
+                      {exportMutation.isPending ? 'Exporting...' : 'Download Report (PDF)'}
+                    </Button>
+                  </motion.div>
+                  
+                  <motion.div
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                  >
+                    <Button
+                      variant="outline"
+                      className="w-full border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700"
+                      data-testid="button-share"
+                    >
+                      <Share className="w-4 h-4 mr-2" />
+                      Share Report
+                    </Button>
+                  </motion.div>
+                </CardContent>
+              </Card>
+            </motion.div>
 
             {/* Report Details */}
-            <Card data-testid="card-report-details">
-              <CardHeader>
-                <CardTitle>Report Details</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-center space-x-3">
-                  <Calendar className="w-4 h-4 text-muted-foreground" />
-                  <div>
-                    <p className="text-sm font-medium">Generated</p>
-                    <p className="text-xs text-muted-foreground">
+            <motion.div variants={itemVariants}>
+              <Card className="bg-white dark:bg-gray-800 shadow-xl border-0 rounded-2xl overflow-hidden" data-testid="card-report-details">
+                <CardHeader>
+                  <CardTitle className="flex items-center space-x-3">
+                    <motion.div
+                      className="w-8 h-8 bg-gradient-to-br from-gray-500 to-gray-600 rounded-lg flex items-center justify-center"
+                      whileHover={{ scale: 1.05 }}
+                    >
+                      <BarChart3 className="w-4 h-4 text-white" />
+                    </motion.div>
+                    <span>Report Details</span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-4 space-y-3">
+                  <div className="text-sm">
+                    <p className="font-medium text-muted-foreground">Technology</p>
+                    <p className="text-foreground">{report.query}</p>
+                  </div>
+                  <div className="text-sm">
+                    <p className="font-medium text-muted-foreground">Generated</p>
+                    <p className="text-foreground">
                       {new Date(report.createdAt).toLocaleDateString('en-US', {
                         year: 'numeric',
                         month: 'long',
@@ -648,55 +754,16 @@ export default function ReportPage() {
                       })}
                     </p>
                   </div>
-                </div>
-                
-                <div className="flex items-center space-x-3">
-                  <BarChart3 className="w-4 h-4 text-muted-foreground" />
-                  <div>
-                    <p className="text-sm font-medium">Query</p>
-                    <p className="text-xs text-muted-foreground">{report.query}</p>
+                  <div className="text-sm">
+                    <p className="font-medium text-muted-foreground">Report ID</p>
+                    <p className="text-foreground font-mono text-xs">{report.id}</p>
                   </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Appendix */}
-            {data.appendix && (
-              <Card data-testid="card-appendix">
-                <CardHeader>
-                  <CardTitle className="flex items-center space-x-2">
-                    <BookOpen className="w-5 h-5 text-primary" />
-                    <span>Appendix</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {data.appendix.sources && (
-                    <div>
-                      <h4 className="font-semibold mb-2 text-sm">Sources</h4>
-                      <ul className="text-xs text-muted-foreground space-y-1">
-                        {data.appendix.sources.map((source: string, index: number) => (
-                          <li key={index}>• {source}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  
-                  {data.appendix.relatedTechnologies && (
-                    <div>
-                      <h4 className="font-semibold mb-2 text-sm">Related Technologies</h4>
-                      <div className="flex flex-wrap gap-1">
-                        {data.appendix.relatedTechnologies.map((tech: string, index: number) => (
-                          <Badge key={index} variant="outline" className="text-xs">{tech}</Badge>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </CardContent>
               </Card>
-            )}
+            </motion.div>
           </div>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
