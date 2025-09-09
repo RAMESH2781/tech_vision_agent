@@ -117,8 +117,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Settings endpoints
   app.get("/api/settings", async (req, res) => {
     try {
-      // For simplicity, using a default user ID
-      const settings = await storage.getSettings("default-user");
+      // For simplicity, using null user ID (no user required)
+      const settings = await storage.getSettings("null");
       if (!settings) {
         // Return default settings
         res.json({
@@ -140,7 +140,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const validatedSettings = insertSettingsSchema.parse({
         ...req.body,
-        userId: "default-user"
+        userId: null // No user authentication required for simplicity
       });
 
       const settings = await storage.upsertSettings(validatedSettings);

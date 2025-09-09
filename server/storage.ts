@@ -79,18 +79,24 @@ export class DatabaseStorage implements IStorage {
 
   // Settings methods
   async getSettings(userId: string): Promise<Settings | undefined> {
+    if (userId === "null") {
+      // Get the first settings record (for simplicity, assume single user)
+      const result = await db.select().from(settings).limit(1);
+      return result[0];
+    }
     const result = await db.select().from(settings).where(eq(settings.userId, userId));
     return result[0];
   }
 
   async upsertSettings(settingsData: InsertSettings): Promise<Settings> {
-    const existing = await this.getSettings(settingsData.userId!);
+    // For simplicity, just insert or update the first settings record
+    const existing = await db.select().from(settings).limit(1);
     
-    if (existing) {
+    if (existing.length > 0) {
       const result = await db
         .update(settings)
         .set(settingsData)
-        .where(eq(settings.userId, settingsData.userId!))
+        .where(eq(settings.id, existing[0].id))
         .returning();
       return result[0];
     } else {
