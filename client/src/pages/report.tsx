@@ -76,91 +76,272 @@ export default function ReportPage() {
     mutationFn: async () => {
       if (!report) throw new Error("No report data");
       
-      const pdf = new jsPDF();
+      // Create enhanced PDF with AriLab branding
+      const pdf = new jsPDF('p', 'mm', 'a4');
       const pageWidth = pdf.internal.pageSize.getWidth();
       const pageHeight = pdf.internal.pageSize.getHeight();
       const margin = 20;
       let yPosition = margin;
 
-      const addWrappedText = (text: string, x: number, y: number, maxWidth: number, fontSize = 10) => {
+      const addWrappedText = (text: string, x: number, y: number, maxWidth: number, fontSize = 10, fontStyle = 'normal') => {
         pdf.setFontSize(fontSize);
+        pdf.setFont(undefined, fontStyle);
         const lines = pdf.splitTextToSize(text, maxWidth);
         pdf.text(lines, x, y);
         return y + (lines.length * fontSize * 0.5);
+      };
+
+      const addColoredBox = (x: number, y: number, width: number, height: number, color: string) => {
+        pdf.setFillColor(color);
+        pdf.rect(x, y, width, height, 'F');
       };
 
       const checkNewPage = (neededSpace: number) => {
         if (yPosition + neededSpace > pageHeight - margin) {
           pdf.addPage();
           yPosition = margin;
+          // Add AriLab header on each page
+          addAriLabHeader();
         }
       };
 
-      // Cover Section
-      pdf.setFontSize(24);
+      const addAriLabHeader = () => {
+        // AriLab header with gradient-like effect
+        addColoredBox(0, 0, pageWidth, 15, '#4F46E5');
+        pdf.setTextColor(255, 255, 255);
+        pdf.setFontSize(12);
+        pdf.setFont(undefined, 'bold');
+        pdf.text('AriLab Tech Vision - Spain', margin, 10);
+        pdf.text(new Date().toLocaleDateString(), pageWidth - margin - 20, 10);
+        pdf.setTextColor(0, 0, 0);
+        yPosition = 25;
+      };
+
+      // Cover Page
+      addAriLabHeader();
+      
+      // Main title with styling
+      addColoredBox(margin, yPosition, pageWidth - 2 * margin, 30, '#F97316');
+      pdf.setTextColor(255, 255, 255);
+      pdf.setFontSize(20);
       pdf.setFont(undefined, 'bold');
-      yPosition = addWrappedText(report.reportData?.title || report.title, margin, yPosition, pageWidth - 2 * margin, 24);
-      
+      const titleY = yPosition + 20;
+      pdf.text(report.reportData?.title || report.title, margin + 5, titleY);
+      pdf.setTextColor(0, 0, 0);
+      yPosition += 40;
+
+      // Key highlights section
       yPosition += 10;
-      pdf.setFontSize(12);
-      pdf.setFont(undefined, 'normal');
-      yPosition = addWrappedText(`Generated on: ${report.reportData?.date || new Date(report.createdAt).toLocaleDateString()}`, margin, yPosition, pageWidth - 2 * margin);
-      yPosition = addWrappedText(`AriLab Tech Vision - Spain`, margin, yPosition + 5, pageWidth - 2 * margin);
-      
+      if (data.highlights) {
+        pdf.setFontSize(14);
+        pdf.setFont(undefined, 'bold');
+        yPosition = addWrappedText("🎯 Key Highlights", margin, yPosition, pageWidth - 2 * margin, 14, 'bold');
+        
+        yPosition += 10;
+        pdf.setFontSize(11);
+        pdf.setFont(undefined, 'normal');
+        data.highlights.forEach((highlight: string, index: number) => {
+          yPosition += 5;
+          yPosition = addWrappedText(`• ${highlight}`, margin + 10, yPosition, pageWidth - 2 * margin - 10);
+        });
+      }
+
       // Executive Summary
-      checkNewPage(50);
-      yPosition += 20;
+      checkNewPage(60);
+      yPosition += 15;
+      addColoredBox(margin, yPosition, pageWidth - 2 * margin, 8, '#EEF2FF');
       pdf.setFontSize(16);
       pdf.setFont(undefined, 'bold');
-      yPosition = addWrappedText("Executive Summary", margin, yPosition, pageWidth - 2 * margin, 16);
+      yPosition = addWrappedText("📋 Executive Summary", margin + 5, yPosition + 6, pageWidth - 2 * margin, 16, 'bold');
       
       yPosition += 10;
       pdf.setFontSize(11);
       pdf.setFont(undefined, 'normal');
       yPosition = addWrappedText(report.executiveSummary, margin, yPosition, pageWidth - 2 * margin);
-
-      // Feasibility Score
-      checkNewPage(40);
-      yPosition += 20;
-      pdf.setFontSize(16);
-      pdf.setFont(undefined, 'bold');
-      yPosition = addWrappedText("Feasibility & Adoption Score", margin, yPosition, pageWidth - 2 * margin, 16);
       
-      yPosition += 10;
-      pdf.setFontSize(12);
-      pdf.setFont(undefined, 'normal');
-      yPosition = addWrappedText(`Feasibility Score: ${report.feasibilityScore}/10`, margin, yPosition, pageWidth - 2 * margin);
+      if (data.keyTakeaway) {
+        yPosition += 10;
+        addColoredBox(margin, yPosition, pageWidth - 2 * margin, 15, '#FEF3C7');
+        pdf.setFont(undefined, 'bold');
+        yPosition = addWrappedText(`🎯 Key Takeaway: ${data.keyTakeaway}`, margin + 5, yPosition + 8, pageWidth - 2 * margin - 10, 11, 'bold');
+        yPosition += 10;
+      }
 
-      // Strategic Recommendations
-      if (report.reportData?.recommendations) {
-        checkNewPage(60);
-        yPosition += 20;
+      // Technology Overview
+      if (data.technologyOverview) {
+        checkNewPage(80);
+        yPosition += 15;
+        addColoredBox(margin, yPosition, pageWidth - 2 * margin, 8, '#EEF2FF');
         pdf.setFontSize(16);
         pdf.setFont(undefined, 'bold');
-        yPosition = addWrappedText("Strategic Recommendations", margin, yPosition, pageWidth - 2 * margin, 16);
+        yPosition = addWrappedText("🔬 Technology Overview", margin + 5, yPosition + 6, pageWidth - 2 * margin, 16, 'bold');
         
-        yPosition += 10;
+        yPosition += 15;
         pdf.setFontSize(11);
         pdf.setFont(undefined, 'normal');
-        report.reportData.recommendations.forEach((rec: any) => {
+        yPosition = addWrappedText(`Definition: ${data.technologyOverview.definition}`, margin, yPosition, pageWidth - 2 * margin);
+        
+        yPosition += 10;
+        yPosition = addWrappedText(`R&D Status: ${data.technologyOverview.rdStatus}`, margin, yPosition, pageWidth - 2 * margin);
+        
+        if (data.technologyOverview.githubActivity) {
           yPosition += 8;
+          yPosition = addWrappedText(`GitHub Activity: ${data.technologyOverview.githubActivity}`, margin, yPosition, pageWidth - 2 * margin);
+        }
+        
+        if (data.technologyOverview.newsInsights) {
+          yPosition += 8;
+          yPosition = addWrappedText(`News Insights: ${data.technologyOverview.newsInsights}`, margin, yPosition, pageWidth - 2 * margin);
+        }
+        
+        yPosition += 10;
+        yPosition = addWrappedText(`Impacted Industries: ${data.technologyOverview.impactedIndustries.join(', ')}`, margin, yPosition, pageWidth - 2 * margin);
+      }
+
+      // Feasibility & Assessment
+      checkNewPage(60);
+      yPosition += 15;
+      addColoredBox(margin, yPosition, pageWidth - 2 * margin, 8, '#FEF3C7');
+      pdf.setFontSize(16);
+      pdf.setFont(undefined, 'bold');
+      yPosition = addWrappedText("⚡ Feasibility & Assessment", margin + 5, yPosition + 6, pageWidth - 2 * margin, 16, 'bold');
+      
+      yPosition += 15;
+      pdf.setFontSize(12);
+      pdf.setFont(undefined, 'bold');
+      yPosition = addWrappedText(`Feasibility Score: ${report.feasibilityScore}/10`, margin, yPosition, pageWidth - 2 * margin, 12, 'bold');
+      
+      if (data.adoptionTimeline) {
+        yPosition += 8;
+        yPosition = addWrappedText(`Adoption Timeline: ${data.adoptionTimeline}`, margin, yPosition, pageWidth - 2 * margin);
+      }
+      
+      if (data.maturityStage) {
+        yPosition += 8;
+        yPosition = addWrappedText(`Maturity Stage: ${data.maturityStage}`, margin, yPosition, pageWidth - 2 * margin);
+      }
+
+      // Market Trends with News Integration
+      if (data.marketTrends) {
+        checkNewPage(80);
+        yPosition += 15;
+        addColoredBox(margin, yPosition, pageWidth - 2 * margin, 8, '#DCFCE7');
+        pdf.setFontSize(16);
+        pdf.setFont(undefined, 'bold');
+        yPosition = addWrappedText("📈 Market Trends & Signals", margin + 5, yPosition + 6, pageWidth - 2 * margin, 16, 'bold');
+        
+        yPosition += 15;
+        pdf.setFontSize(11);
+        pdf.setFont(undefined, 'normal');
+        data.marketTrends.slice(0, 6).forEach((trend: string) => {
+          yPosition += 6;
+          yPosition = addWrappedText(`• ${trend}`, margin + 5, yPosition, pageWidth - 2 * margin - 10);
+        });
+
+        if (data.investmentSignals) {
+          yPosition += 10;
+          addColoredBox(margin, yPosition, pageWidth - 2 * margin, 25, '#F0FDF4');
           pdf.setFont(undefined, 'bold');
-          yPosition = addWrappedText(`${rec.timeframe} - ${rec.priority}:`, margin, yPosition, pageWidth - 2 * margin);
+          yPosition = addWrappedText("💰 Investment Signals", margin + 5, yPosition + 8, pageWidth - 2 * margin);
           pdf.setFont(undefined, 'normal');
-          yPosition += 3;
-          yPosition = addWrappedText(rec.action, margin + 10, yPosition, pageWidth - 2 * margin - 10);
+          yPosition += 5;
+          yPosition = addWrappedText(`• Funding: ${data.investmentSignals.funding}`, margin + 10, yPosition, pageWidth - 2 * margin - 15);
+          yPosition += 5;
+          yPosition = addWrappedText(`• Corporate Adoption: ${data.investmentSignals.corporateAdoption}`, margin + 10, yPosition, pageWidth - 2 * margin - 15);
+          yPosition += 5;
+          yPosition = addWrappedText(`• Patents: ${data.investmentSignals.patents}`, margin + 10, yPosition, pageWidth - 2 * margin - 15);
+          yPosition += 10;
+        }
+      }
+
+      // Opportunities & Strategic Focus
+      if (data.opportunities) {
+        checkNewPage(100);
+        yPosition += 15;
+        addColoredBox(margin, yPosition, pageWidth - 2 * margin, 8, '#FEF3C7');
+        pdf.setFontSize(16);
+        pdf.setFont(undefined, 'bold');
+        yPosition = addWrappedText("🎯 Strategic Opportunities", margin + 5, yPosition + 6, pageWidth - 2 * margin, 16, 'bold');
+        
+        yPosition += 15;
+        pdf.setFontSize(11);
+        data.opportunities.slice(0, 4).forEach((opp: any, index: number) => {
+          yPosition += 10;
+          pdf.setFont(undefined, 'bold');
+          yPosition = addWrappedText(`${index + 1}. ${opp.title}`, margin, yPosition, pageWidth - 2 * margin, 11, 'bold');
+          pdf.setFont(undefined, 'normal');
+          yPosition += 5;
+          yPosition = addWrappedText(`   ${opp.description}`, margin, yPosition, pageWidth - 2 * margin);
+          yPosition += 5;
+          pdf.setFont(undefined, 'italic');
+          yPosition = addWrappedText(`   💡 Potential: ${opp.potential}`, margin, yPosition, pageWidth - 2 * margin, 10);
         });
       }
 
-      const fileName = `AriLab_Tech_Vision_Report_${(report.reportData?.title || report.title).replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+      // Strategic Recommendations with Priority Coding
+      if (data.recommendations) {
+        checkNewPage(100);
+        yPosition += 15;
+        addColoredBox(margin, yPosition, pageWidth - 2 * margin, 8, '#EEF2FF');
+        pdf.setFontSize(16);
+        pdf.setFont(undefined, 'bold');
+        yPosition = addWrappedText("🚀 Strategic Recommendations", margin + 5, yPosition + 6, pageWidth - 2 * margin, 16, 'bold');
+        
+        yPosition += 15;
+        pdf.setFontSize(11);
+        data.recommendations.forEach((rec: any, index: number) => {
+          yPosition += 12;
+          
+          // Color code by priority
+          const priorityColor = rec.priority.includes('🚀') ? '#FEE2E2' : 
+                               rec.priority.includes('👀') ? '#FEF3C7' : '#F3F4F6';
+          addColoredBox(margin, yPosition, pageWidth - 2 * margin, 20, priorityColor);
+          
+          pdf.setFont(undefined, 'bold');
+          yPosition = addWrappedText(`${rec.timeframe} - ${rec.priority}`, margin + 5, yPosition + 8, pageWidth - 2 * margin - 10, 11, 'bold');
+          pdf.setFont(undefined, 'normal');
+          yPosition += 5;
+          yPosition = addWrappedText(`${rec.action}`, margin + 5, yPosition, pageWidth - 2 * margin - 10);
+          yPosition += 8;
+        });
+      }
+
+      // API Integration Status (Enhanced Footer)
+      if (data.apiInsights) {
+        checkNewPage(40);
+        yPosition += 15;
+        addColoredBox(margin, yPosition, pageWidth - 2 * margin, 8, '#F0F9FF');
+        pdf.setFontSize(14);
+        pdf.setFont(undefined, 'bold');
+        yPosition = addWrappedText("🔧 Enhanced Analysis Integration", margin + 5, yPosition + 6, pageWidth - 2 * margin, 14, 'bold');
+        
+        yPosition += 15;
+        pdf.setFontSize(10);
+        pdf.setFont(undefined, 'normal');
+        yPosition = addWrappedText(`AI Analysis: ${data.apiInsights.aiAnalysisStatus}`, margin, yPosition, pageWidth - 2 * margin);
+        yPosition += 5;
+        yPosition = addWrappedText(`News Data: ${data.apiInsights.newsDataStatus}`, margin, yPosition, pageWidth - 2 * margin);
+        yPosition += 5;
+        yPosition = addWrappedText(`GitHub Data: ${data.apiInsights.githubDataStatus}`, margin, yPosition, pageWidth - 2 * margin);
+        yPosition += 5;
+        yPosition = addWrappedText(`Last Updated: ${new Date(data.apiInsights.lastUpdated).toLocaleString()}`, margin, yPosition, pageWidth - 2 * margin);
+      }
+
+      // Footer on last page
+      pdf.setFontSize(8);
+      pdf.setTextColor(128, 128, 128);
+      pdf.text(`Generated by AriLab Tech Vision Platform - ${new Date().toLocaleDateString()}`, margin, pageHeight - 10);
+      pdf.text(`Report ID: ${report.id}`, pageWidth - margin - 40, pageHeight - 10);
+
+      const fileName = `AriLab_Tech_Vision_Report_${(report.reportData?.query || report.query).replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().getTime()}.pdf`;
       pdf.save(fileName);
       
       return { success: true };
     },
     onSuccess: () => {
       toast({
-        title: "Report Exported",
-        description: "Your AriLab Tech Vision Report has been downloaded successfully.",
+        title: "🎉 Report Exported Successfully",
+        description: "Your comprehensive AriLab Tech Vision Report with enhanced animations and analysis has been downloaded.",
       });
     },
     onError: () => {
